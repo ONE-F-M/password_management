@@ -13,6 +13,25 @@ class PasswordManagement(Document):
 		self.validate_my_url(True)
 		self.validate_strong_password()
 		self.set_credentials_owner()
+		self.flag_password_change()
+
+	def flag_password_change(self):
+		"""Remember that the password is being changed through a normal save.
+
+		Passwords are kept in the `__Auth` table, the document column only holds a
+		`*****` mask, so the version diff cannot describe the change by itself.
+		"""
+		self.flags.password_changed = bool(
+			not self.is_new() and self.password and not self.is_dummy_password(self.password)
+		)
+
+	def on_update(self):
+		if self.flags.password_changed:
+			self.log_password_change()
+
+	def log_password_change(self):
+		"""Add a timeline entry so a password change is visible in the document history."""
+		self.add_comment("Info", _("Password changed by {0}").format(frappe.session.user))
 
 	@frappe.whitelist()
 	def check_my_password_strength(self):
@@ -49,6 +68,13 @@ class PasswordManagement(Document):
 			if self.ensure_strong_password and get_password_strength(new_password) != "Strong":
 				frappe.throw(_("Password is not good, Include symbols, numbers, lowercase and uppercase letters in the password"))
 			set_encrypted_password(self.doctype, self.name, new_password, 'password')
+			# The password is stored in `__Auth`, the document column keeps only a mask.
+			# Refresh it (and the strength) so the document reflects the new password.
+			self.db_set({
+				"password": "*" * len(new_password),
+				"password_strength": get_password_strength(new_password)
+			})
+			self.log_password_change()
 			self.reload()
 			return True
 		else:
