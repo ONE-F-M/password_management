@@ -6,6 +6,7 @@ from __future__ import unicode_literals
 import frappe, re
 from frappe.model.document import Document
 from frappe import _
+from frappe.utils import cstr
 from frappe.utils.password import get_decrypted_password, set_encrypted_password
 
 class PasswordManagement(Document):
@@ -45,6 +46,8 @@ class PasswordManagement(Document):
 
 	@frappe.whitelist()
 	def set_new_password(self, old_password, new_password):
+		if not can_read_password(self.name, frappe.session.user):
+			frappe.throw(_("You have no permission to change the password."), frappe.PermissionError)
 		if get_decrypted_password(self.doctype, self.name, 'password', raise_exception=True) == old_password:
 			if self.ensure_strong_password and get_password_strength(new_password) != "Strong":
 				frappe.throw(_("Password is not good, Include symbols, numbers, lowercase and uppercase letters in the password"))
@@ -57,10 +60,15 @@ class PasswordManagement(Document):
 
 	@frappe.whitelist()
 	def get_my_password(self):
-		if check_user_exist_in_list(self):
+		if can_read_password(self.name, frappe.session.user):
 			return get_decrypted_password(self.doctype, self.name, 'password', raise_exception=True)
 		else:
-			frappe.throw(_("You have no permission to view the password."))
+			frappe.throw(_("You have no permission to view the password."), frappe.PermissionError)
+
+	def get_password(self, fieldname="password", raise_exception=True):
+		if is_saved(self.name) and not can_read_password(self.name, frappe.session.user):
+			frappe.throw(_("You have no permission to view the password."), frappe.PermissionError)
+		return super().get_password(fieldname, raise_exception)
 
 @frappe.whitelist()
 def get_password_strength(pwd):
@@ -97,9 +105,34 @@ def create_new_password():
 		pwd = "".join(random.sample(str, 8))
 	return pwd
 
-def check_user_exist_in_list(doc):
-	if doc.user_list:
-		for user in doc.user_list:
-			if user.user == frappe.session.user:
-				return True
-	return True if (frappe.session.user in ['Administrator', doc.credentials_owner]) else False
+def has_permission(doc, ptype="read", user=None):
+	user = user or frappe.session.user
+	if not is_saved(doc.name):
+		return True
+	if ptype in ("read", "print", "email"):
+		return "System Manager" in frappe.get_roles(user) or can_read_password(doc.name, user)
+	return is_record_owner(doc.name, user)
+
+def get_permission_query_conditions(user=None):
+	user = user or frappe.session.user
+	if "System Manager" in frappe.get_roles(user):
+		return ""
+	user = frappe.db.escape(user)
+	return f"""(`tabPassword Management`.credentials_owner = {user}
+		or exists (select 1 from `tabPassword Management User` listed
+			where listed.parent = `tabPassword Management`.name
+			and listed.parenttype = 'Password Management'
+			and listed.user = {user}))"""
+
+def can_read_password(name, user):
+	# Always read the saved list: the document sent by the browser can be edited.
+	return is_record_owner(name, user) or bool(frappe.db.exists("Password Management User", {
+		"parent": cstr(name), "parenttype": "Password Management", "user": user
+	}))
+
+def is_record_owner(name, user):
+	owner = frappe.db.get_value("Password Management", {"name": cstr(name)}, "credentials_owner")
+	return user in ("Administrator", owner)
+
+def is_saved(name):
+	return bool(frappe.db.exists("Password Management", {"name": cstr(name)}))
