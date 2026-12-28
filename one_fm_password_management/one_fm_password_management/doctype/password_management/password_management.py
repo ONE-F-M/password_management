@@ -15,6 +15,9 @@ class PasswordManagement(Document):
 		self.validate_strong_password()
 		self.set_credentials_owner()
 
+	def validate_share(self, docshare):
+		frappe.throw(_("Password records cannot be shared. The owner can add people to the User List."))
+
 	@frappe.whitelist()
 	def check_my_password_strength(self):
 		if self.password:
@@ -109,7 +112,8 @@ def has_permission(doc, ptype="read", user=None):
 	user = user or frappe.session.user
 	if not is_saved(doc.name):
 		return True
-	if ptype in ("read", "print", "email"):
+	# Frappe sends no ptype when it loads the form.
+	if ptype in (None, "read", "print", "email"):
 		return "System Manager" in frappe.get_roles(user) or can_read_password(doc.name, user)
 	return is_record_owner(doc.name, user)
 
