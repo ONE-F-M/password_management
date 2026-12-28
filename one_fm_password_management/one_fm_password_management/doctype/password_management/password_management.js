@@ -157,6 +157,8 @@ var set_new_password = function(frm, d, is_new){
 			callback: function(r) {
 				if(r.message){
 					d.hide();
+					// Reload so the password change entry shows up in the document history
+					frm.reload_doc();
 				}
 			},
 			freeze: true,
