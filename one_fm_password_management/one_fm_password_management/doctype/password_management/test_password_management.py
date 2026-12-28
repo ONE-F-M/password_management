@@ -5,6 +5,8 @@ import frappe
 from frappe.client import get_password
 from frappe.desk.form.save import savedocs
 from frappe.handler import run_doc_method
+from frappe.permissions import get_doc_permissions
+from frappe.share import add as add_share
 from frappe.tests.utils import FrappeTestCase
 
 OWNER, LISTED, OTHER, MANAGER = [f"pm-{name}@example.com" for name in ("owner", "listed", "other", "manager")]
@@ -67,6 +69,16 @@ class TestPasswordManagement(FrappeTestCase):
 			self.assertFalse(self.record.has_permission(ptype), ptype)
 		changed = self.sent_copy(user_list=[{"doctype": "Password Management User", "user": MANAGER}])
 		self.assertRaises(frappe.PermissionError, savedocs, frappe.as_json(changed), "Save")
+
+	def test_record_cannot_be_shared(self):
+		self.set_user("Administrator")
+		with self.assertRaisesRegex(frappe.ValidationError, "cannot be shared"):
+			add_share("Password Management", self.record.name, OTHER, write=1)
+		self.assertFalse(self.record.has_permission("read", user=OTHER))
+
+	def test_form_loads_with_read_permission_only_for_allowed_users(self):
+		for user, allowed in ((OWNER, True), (LISTED, True), (MANAGER, True), (OTHER, False)):
+			self.assertEqual(bool(get_doc_permissions(self.record, user=user).get("read")), allowed, user)
 
 	def test_other_user_cannot_add_themselves_to_the_saved_list(self):
 		self.set_user(OTHER)

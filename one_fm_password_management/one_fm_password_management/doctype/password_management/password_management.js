@@ -15,7 +15,7 @@ frappe.ui.form.on('Password Management', {
 				frm.set_df_property('change_ownership', 'hidden', false);
 			}
 			else{
-				set_fields_read_only(frm);
+				frm.disable_form();
 			}
 			if(check_user_exist_in_list(frm) && frm.doc.docstatus < 2){
 				frm.add_custom_button(__('Get My Password'), function() {
@@ -103,13 +103,6 @@ frappe.ui.form.on('Password Management User', {
 		restrict_user_add_remove(frm);
 	}
 });
-
-var set_fields_read_only = function(frm) {
-	var fields_list = frappe.meta.docfield_list[frm.doc.doctype];
-	for(var i=0; i<fields_list.length; i++){
-		frm.set_df_property(fields_list[i].fieldname, "read_only", true);
-	}
-};
 
 var restrict_user_add_remove = function(frm) {
 	if(frappe.session.user != 'Administrator' && frappe.session.user != frm.doc.credentials_owner){
