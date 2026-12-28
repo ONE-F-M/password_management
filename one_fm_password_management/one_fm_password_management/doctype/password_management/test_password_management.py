@@ -2,7 +2,7 @@
 # Copyright (c) 2020, ONE FM and Contributors
 # See license.txt
 import frappe
-from frappe.client import get_password
+from frappe.client import get, get_list, get_password
 from frappe.desk.form.save import savedocs
 from frappe.handler import run_doc_method
 from frappe.permissions import get_doc_permissions
@@ -60,6 +60,27 @@ class TestPasswordManagement(FrappeTestCase):
 		for ptype in ("read", "write", "delete", "share", "export"):
 			self.assertFalse(self.record.has_permission(ptype), ptype)
 		self.assertEqual(self.visible_records(), [])
+
+	def test_list_rows_are_visible_only_with_their_record(self):
+		row_name = self.record.user_list[0].name
+		for user, rows in ((OWNER, [row_name]), (LISTED, [row_name]), (MANAGER, [row_name]), (OTHER, [])):
+			self.set_user(user)
+			found = get_list(
+				"Password Management User", fields=["name"], filters={"parent": self.record.name},
+				parent="Password Management",
+			)
+			self.assertEqual([d.name for d in found], rows, user)
+
+	def test_single_list_row_opens_only_with_its_record(self):
+		row_name = self.record.user_list[0].name
+		for key in ({"name": row_name}, {"filters": {"parent": self.record.name}}):
+			for user in (OWNER, LISTED, MANAGER):
+				self.set_user(user)
+				self.assertEqual(get("Password Management User", parent="Password Management", **key)["name"], row_name)
+			self.set_user(OTHER)
+			self.assertRaises(
+				frappe.PermissionError, get, "Password Management User", parent="Password Management", **key
+			)
 
 	def test_system_manager_can_open_and_list_but_not_change_the_record(self):
 		self.set_user(MANAGER)

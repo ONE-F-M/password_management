@@ -132,7 +132,8 @@ app_license = "MIT"
 # auto_cancel_exempted_doctypes = ["Auto Repeat"]
 
 permission_query_conditions = {
-	"Password Management": "one_fm_password_management.one_fm_password_management.doctype.password_management.password_management.get_permission_query_conditions"
+	"Password Management": "one_fm_password_management.one_fm_password_management.doctype.password_management.password_management.get_permission_query_conditions",
+	"Password Management User": "one_fm_password_management.one_fm_password_management.doctype.password_management_user.password_management_user.get_permission_query_conditions"
 }
 
 has_permission = {
